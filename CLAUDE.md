@@ -31,6 +31,10 @@ Product principles (from user research — every change must respect them):
 - PostgreSQL + pgvector via Prisma. Vector columns/queries use parameterized raw SQL (`Prisma.sql` / `$queryRaw`).
 - Uploaded files live in a private directory (`STORAGE_DIR`), never served statically.
 - `docker compose up --build` runs db + backend + frontend.
+  - Docker build context is the repo root (one shared `package-lock.json`); each Dockerfile installs only its workspace.
+  - The backend port is not published; only the frontend (3000) and db (127.0.0.1:5432, for local dev) are.
+  - `BACKEND_INTERNAL_URL` is a frontend **build arg**: the `/api` rewrite target is fixed at build time.
+  - Containers run as the non-root `node` user. Uploads live in the `document-storage` volume.
 
 ## TypeScript rules
 - `strict: true` everywhere. No `any` — use `unknown` and narrow. No `@ts-ignore` without a comment explaining why.

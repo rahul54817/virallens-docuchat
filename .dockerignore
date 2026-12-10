@@ -1,0 +1,19 @@
+# Build context is the repo root (npm workspaces share one lockfile).
+# Keep secrets, user data and local build output out of images.
+.git
+.env
+.env.*
+!.env.example
+
+**/node_modules
+**/dist
+**/.next
+**/coverage
+**/*.tsbuildinfo
+
+backend/storage
+docs
+*.md
+.vscode
+.idea
+.claude

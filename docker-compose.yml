@@ -1,0 +1,64 @@
+# Start everything:  docker compose up --build
+# Requires a .env file in the repo root (copy .env.example).
+name: docuchat
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-docuchat}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-docuchat}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    # Published on localhost only, so the backend can also run outside Docker during development.
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: true
+    # These override .env: inside the compose network the database host is "db".
+    environment:
+      NODE_ENV: production
+      BACKEND_PORT: 4000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-docuchat}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-docuchat}
+      STORAGE_DIR: /app/backend/storage
+      FRONTEND_ORIGIN: http://localhost:3000
+    volumes:
+      - document-storage:/app/backend/storage
+    # No published port: browsers reach the API only through the frontend's /api proxy.
+    expose:
+      - "4000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        BACKEND_INTERNAL_URL: http://backend:4000
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  db-data:
+  # Uploaded PDFs. A named volume, never served statically.
+  document-storage:
