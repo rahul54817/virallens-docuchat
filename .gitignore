@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# Environment / secrets — only .env.example is committed
+.env
+.env.*
+!.env.example
+
+# Uploaded user documents — private data, never committed
+backend/storage/*
+!backend/storage/.gitkeep
+
+# Test / coverage
+coverage/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local Claude Code settings (may contain machine-specific permissions)
+.claude/settings.local.json

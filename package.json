@@ -1,0 +1,20 @@
+{
+  "name": "virallens-docuchat",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Chat with your own documents: secure, multi-tenant RAG over PDFs with page-level citations.",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "start": "docker compose up --build"
+  }
+}

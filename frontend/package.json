@@ -1,0 +1,6 @@
+{
+  "name": "@docuchat/frontend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Next.js (App Router) + Tailwind CSS web client."
+}

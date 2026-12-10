@@ -1,0 +1,6 @@
+{
+  "name": "@docuchat/backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Express + TypeScript API: auth, document ingestion, RAG chat."
+}
