@@ -16,7 +16,14 @@ Product principles (from user research — every change must respect them):
 7. **Delete means gone.** File, chunks, embeddings and references are removed.
 
 ## Architecture
-- `frontend/` — Next.js (App Router) + Tailwind + TypeScript. Talks only to the backend REST API. Holds no secrets.
+- `frontend/` — Next.js 16 (App Router) + Tailwind v4 + TypeScript. Holds no secrets.
+  - The browser only calls its own origin: `next.config.ts` rewrites `/api/*` to the backend
+    (`BACKEND_INTERNAL_URL`). Auth cookies stay first-party; no CORS in normal use.
+  - All API calls go through `src/lib/api-client.ts` (`apiFetch`), which unwraps `{ data }` and throws `ApiError`.
+  - **Next.js 16 differs from older versions in training data.** Read `frontend/AGENTS.md` and the bundled
+    docs in `node_modules/next/dist/docs/` before using a Next API. `middleware` is now `proxy.ts`.
+  - Do not add a `proxy.ts` without setting `experimental.proxyClientMaxBodySize` ≥ the upload limit:
+    with a proxy, Next buffers request bodies and silently truncates them at 10 MB by default.
 - `backend/` — Express + TypeScript REST API. Layers: `routes → controller → service → prisma/db`.
   - `src/modules/{auth,documents,chat}` — HTTP layer + module-specific services.
   - `src/services/` — shared pipeline services: pdf, chunking, embedding, vector-search, rag, llm.
@@ -30,6 +37,10 @@ Product principles (from user research — every change must respect them):
 - Validate all external input (HTTP bodies, params, query, env vars) with Zod at the boundary; infer types from schemas.
 - Small, single-purpose functions and services. No giant controllers. No business logic in route handlers.
 - Never swallow errors. Throw typed app errors (`AppError` with status + safe message); the error middleware maps them.
+- Response envelope: success `{ data }`; error `{ error: { code, message, details?, requestId? } }`.
+- Backend is ESM (`"type": "module"`, NodeNext): relative imports end in `.js`.
+- TypeScript is pinned to 5.9 at the repo root. Don't upgrade to TypeScript 7 until typescript-eslint
+  supports it (it breaks `npm run lint`).
 
 ## Security expectations (non-negotiable)
 - The user id comes **only** from the verified JWT (`req.user.id`), never from body/params/query.

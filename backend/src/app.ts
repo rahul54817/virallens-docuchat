@@ -1,0 +1,53 @@
+import { randomUUID } from 'node:crypto';
+import cookieParser from 'cookie-parser';
+import cors from 'cors';
+import express, { type Express } from 'express';
+import helmet from 'helmet';
+import { pinoHttp } from 'pino-http';
+import { env } from './config/env.js';
+import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
+import { healthRouter } from './modules/health/health.routes.js';
+import { logger } from './utils/logger.js';
+
+/** Builds the Express app without listening, so tests can drive it with supertest. */
+export function createApp(): Express {
+  const app = express();
+
+  app.disable('x-powered-by');
+
+  app.use(
+    pinoHttp({
+      logger,
+      genReqId: (_req, res) => {
+        const id = randomUUID();
+        res.setHeader('X-Request-Id', id);
+        return id;
+      },
+      // Health checks run every few seconds; logging them only adds noise.
+      autoLogging: { ignore: (req) => req.url === '/api/health' },
+    }),
+  );
+
+  // This is a JSON API, so the strictest helmet defaults apply.
+  app.use(helmet());
+
+  // Browsers normally reach the API through the Next.js same-origin proxy. CORS is only
+  // for direct calls, and only from the configured frontend origin. The origin is checked per
+  // request: with a plain string, `cors` sends Access-Control-Allow-Origin to every caller.
+  app.use(
+    cors({
+      origin: (origin, callback) => callback(null, origin === env.FRONTEND_ORIGIN),
+      credentials: true,
+    }),
+  );
+
+  app.use(express.json({ limit: '100kb' }));
+  app.use(cookieParser());
+
+  app.use('/api/health', healthRouter);
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}

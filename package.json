@@ -16,5 +16,8 @@
     "test": "npm run test --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
     "start": "docker compose up --build"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3"
   }
 }
