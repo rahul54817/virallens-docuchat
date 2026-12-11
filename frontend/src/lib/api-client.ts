@@ -51,5 +51,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     throw new ApiError(response.status, "UNEXPECTED_RESPONSE", "The server returned an unexpected error.");
   }
 
+  // 204 No Content (e.g. a delete) has no envelope; callers of such endpoints expect void.
+  if (response.status === 204) return undefined as T;
   return (body as ApiSuccess<T>).data;
 }

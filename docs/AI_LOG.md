@@ -117,3 +117,15 @@ Format:
 - Fix: stop words are ignored; the excerpt is the paragraph or table (with its caption/heading)
   with the highest keyword density, narrowed only if it exceeds 500 characters. Checked against the
   real chunk for four questions, and added a test for the table case.
+
+## 2026-12-11 — The API client would have crashed on every successful delete
+- What the AI did: in Phase 5 it wrote `apiFetch` to parse the JSON body and return `body.data` for
+  every 2xx response. At the time every endpoint returned a `{ data }` envelope.
+- Why it was wrong: `DELETE /api/documents/:id` (Phase 12) returns `204 No Content`. The body
+  parses to `null`, so `null.data` throws a TypeError. The document would have been deleted, but
+  the UI would have shown "Something went wrong" and kept the confirm dialog open.
+- How it was caught: while adding `deleteDocument` to the frontend service, the AI re-read
+  `apiFetch` to check what it does with an empty body, before running anything.
+- Fix: `apiFetch` returns `undefined` for 204 responses.
+- Lesson: a helper written for the endpoints that exist encodes their shape; re-check it when an
+  endpoint with a different shape is added.

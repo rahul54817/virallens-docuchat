@@ -18,6 +18,8 @@ export function createDocumentsRouter(options: DocumentsRouterOptions): Router {
   router.post('/upload', uploadPdf, controller.createUploadHandler(options.startProcessing));
   router.get('/', controller.list);
   router.get('/:id', controller.getOne);
+  router.post('/:id/versions', uploadPdf, controller.createVersionUploadHandler(options.startProcessing));
+  router.delete('/:id', controller.remove);
 
   return router;
 }

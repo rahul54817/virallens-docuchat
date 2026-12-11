@@ -24,6 +24,11 @@ export interface CitationDto {
 export interface MessageDto {
   id: string;
   role: 'user' | 'assistant';
+  /**
+   * question: the user's message. answer: grounded in cited sources. no_answer: the documents
+   * didn't contain the answer. source_deleted: redacted because a cited document was deleted.
+   */
+  kind: 'question' | 'answer' | 'no_answer' | 'source_deleted';
   content: string;
   createdAt: string;
   /** Empty for user messages and for "couldn't find it in your documents" replies. */

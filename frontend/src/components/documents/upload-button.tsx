@@ -5,22 +5,33 @@ import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/format";
 import { uploadDocument } from "@/services/documents.service";
-import type { DocumentSummary } from "@/types/api";
+import type { DocumentDetail } from "@/types/api";
 
 function looksLikePdf(file: File): boolean {
   // A quick check for a clear message; the server verifies the file's actual bytes.
   return file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
 }
 
-/** Picks a PDF and uploads it. Results are reported to the parent, which shows them. */
+/**
+ * Picks a PDF and uploads it (as a new document by default, or with `upload` e.g. as a new
+ * version). Results are reported to the parent, which shows them.
+ */
 export function UploadButton({
   onUploaded,
   onError,
+  upload = uploadDocument,
+  label = "Upload PDF",
   variant = "primary",
+  disabled = false,
+  title,
 }: {
-  onUploaded: (document: DocumentSummary) => void;
+  onUploaded: (document: DocumentDetail) => void;
   onError: (message: string) => void;
-  variant?: "primary" | "secondary";
+  upload?: (file: File) => Promise<DocumentDetail>;
+  label?: string;
+  variant?: "primary" | "secondary" | "ghost";
+  disabled?: boolean;
+  title?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
@@ -36,7 +47,7 @@ export function UploadButton({
     }
     setUploading(true);
     try {
-      onUploaded(await uploadDocument(file));
+      onUploaded(await upload(file));
     } catch (err) {
       onError(errorMessage(err));
     } finally {
@@ -59,9 +70,15 @@ export function UploadButton({
           if (file) void handleFile(file);
         }}
       />
-      <Button variant={variant} loading={uploading} onClick={() => inputRef.current?.click()}>
+      <Button
+        variant={variant}
+        loading={uploading}
+        disabled={disabled}
+        title={title}
+        onClick={() => inputRef.current?.click()}
+      >
         {!uploading && <Upload className="size-4" aria-hidden />}
-        {uploading ? "Uploading…" : "Upload PDF"}
+        {uploading ? "Uploading…" : label}
       </Button>
     </>
   );

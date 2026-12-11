@@ -2,7 +2,7 @@
 
 import { ChevronLeft, ChevronRight, FileText } from "lucide-react";
 import { useCallback, useState } from "react";
-import { DocumentsTable } from "@/components/documents/documents-table";
+import { DocumentsTable, type Notice } from "@/components/documents/documents-table";
 import { UploadButton } from "@/components/documents/upload-button";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,7 @@ const anyProcessing = (list: DocumentList) => list.documents.some(isProcessing);
 
 export default function DocumentsPage() {
   const [page, setPage] = useState(1);
-  const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
   const load = useCallback(
     (signal: AbortSignal) => listDocuments({ page, pageSize: PAGE_SIZE }, signal),
     [page],
@@ -59,7 +59,7 @@ export default function DocumentsPage() {
           <FullPageSpinner label="Loading documents…" />
         ) : data && data.documents.length > 0 ? (
           <>
-            <DocumentsTable documents={data.documents} />
+            <DocumentsTable documents={data.documents} onNotice={setNotice} onChanged={reload} />
             {lastPage > 1 && (
               <div className="flex items-center justify-between border-t border-zinc-200 px-4 py-3 text-sm text-zinc-600">
                 <span>

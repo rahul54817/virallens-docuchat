@@ -1,4 +1,4 @@
-import { SearchX } from "lucide-react";
+import { FileX, SearchX } from "lucide-react";
 import type { ReactNode } from "react";
 import { CitationCard } from "@/components/chat/citation-card";
 import type { Message } from "@/types/api";
@@ -36,9 +36,16 @@ export function MessageItem({ message }: { message: Message }) {
     );
   }
 
-  // The backend only returns an answer when it can cite a retrieved source,
-  // so an assistant message without citations is the "not in your documents" reply.
-  if (message.citations.length === 0) {
+  if (message.kind === "source_deleted") {
+    return (
+      <p className="flex max-w-[85%] items-center gap-2 rounded-2xl rounded-bl-sm border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm italic text-zinc-500">
+        <FileX className="size-4 shrink-0" aria-hidden />
+        {message.content}
+      </p>
+    );
+  }
+
+  if (message.kind === "no_answer") {
     return (
       <div className="max-w-[85%] rounded-2xl rounded-bl-sm border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
         <p className="flex items-center gap-2 font-medium">

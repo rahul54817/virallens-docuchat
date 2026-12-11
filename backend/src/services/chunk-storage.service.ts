@@ -27,7 +27,7 @@ export class ActivationAbortedError extends Error {
  *
  * - Chunks are written with parameterized SQL (vector columns are outside Prisma's query API).
  *   Any chunks left by an earlier attempt are removed first, so a retry can't duplicate them.
- * - The previously active version, if any, becomes SUPERSEDED and stops being searchable.
+ * - The previously active version, if any, becomes SUPERSEDED and its chunks are deleted.
  * - Nothing is committed unless the version is still PROCESSING and its document isn't being
  *   deleted; both are checked inside the transaction, after locking the document row.
  */
@@ -82,6 +82,10 @@ export async function storeChunksAndActivate(
           where: { id: previousActiveId },
           data: { status: 'SUPERSEDED' },
         });
+        // A superseded version is never searched again, so its chunks and embeddings go. Its row and
+        // file stay as version history until the document is deleted; citations of it keep their
+        // excerpt (their chunk_id becomes NULL).
+        await tx.$executeRaw`DELETE FROM document_chunks WHERE version_id = ${previousActiveId}::uuid`;
       }
       await tx.document.update({
         where: { id: version.documentId },

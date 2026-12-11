@@ -5,6 +5,7 @@ import { EmbeddingError } from '../../services/embedding.service.js';
 import { type ChatMessage, LlmError } from '../../services/llm.service.js';
 import type { AnswerQuestionInput, RagAnswer } from '../../services/rag.service.js';
 import type { ConversationDto, MessageDto } from '../../types/chat.js';
+import { SOURCE_DELETED_MESSAGE } from '../documents/document-deletion.service.js';
 import type { Pagination } from '../../types/documents.js';
 import { AppError, notFound } from '../../utils/app-error.js';
 import { logger } from '../../utils/logger.js';
@@ -271,6 +272,7 @@ function toMessageDto(row: MessageRow): MessageDto {
   return {
     id: row.id,
     role: row.role === 'USER' ? 'user' : 'assistant',
+    kind: messageKind(row),
     content: row.content,
     createdAt: row.createdAt.toISOString(),
     citations: row.citations.map((c) => ({
@@ -285,4 +287,11 @@ function toMessageDto(row: MessageRow): MessageDto {
       score: c.score,
     })),
   };
+}
+
+function messageKind(row: MessageRow): MessageDto['kind'] {
+  if (row.role === 'USER') return 'question';
+  // Answers are only stored with at least one citation; refusals and redacted answers have none.
+  if (row.citations.length > 0) return 'answer';
+  return row.content === SOURCE_DELETED_MESSAGE ? 'source_deleted' : 'no_answer';
 }

@@ -62,6 +62,11 @@ export interface DocumentSummary {
   versionCount: number;
 }
 
+export interface DocumentDetail extends DocumentSummary {
+  /** Every version, newest first. */
+  versions: DocumentVersion[];
+}
+
 // ---------- Chat (mirrors backend/src/types/chat.ts) ----------
 
 export interface Conversation {
@@ -88,6 +93,11 @@ export interface Citation {
 export interface Message {
   id: string;
   role: "user" | "assistant";
+  /**
+   * question: the user's message. answer: grounded in the citations. no_answer: the documents
+   * didn't contain the answer. source_deleted: removed because a cited document was deleted.
+   */
+  kind: "question" | "answer" | "no_answer" | "source_deleted";
   content: string;
   createdAt: string;
   /** Empty for questions and for "not in your documents" replies. */

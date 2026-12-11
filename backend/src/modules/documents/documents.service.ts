@@ -98,6 +98,83 @@ export async function uploadDocument(ownerId: string, file: UploadedPdf): Promis
 }
 
 /**
+ * Stores an uploaded PDF as the next version of one of the user's documents.
+ *
+ * The new version is processed on its own; the document keeps answering from its current active
+ * version until the new one is READY, and keeps it if the new one fails. Only one version per
+ * document is processed at a time, so activations always happen in upload order.
+ */
+export async function uploadVersion(
+  ownerId: string,
+  documentId: string,
+  file: UploadedPdf,
+): Promise<{ document: DocumentDetailDto; versionId: string }> {
+  if (file.contents.length === 0) throw badRequest('The file is empty');
+  if (!hasPdfSignature(file.contents)) throw unsupportedFileType();
+  // Checked again under a lock below; this only avoids writing a file for a document that isn't there.
+  await getDocument(ownerId, documentId);
+
+  const sha256 = createHash('sha256').update(file.contents).digest('hex');
+  await assertNotDuplicate(ownerId, sha256);
+
+  const filename = toDisplayName(file.originalName);
+  const storageKey = await saveFile(file.contents);
+  let versionId: string;
+  try {
+    versionId = await prisma.$transaction(async (tx) => {
+      // Lock the document: concurrent uploads, activation and deletion wait for this transaction.
+      const locked = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM documents
+        WHERE id = ${documentId}::uuid AND owner_id = ${ownerId}::uuid AND status <> 'DELETING'
+        FOR UPDATE`;
+      if (locked.length === 0) throw notFound('Document not found');
+
+      const inProgress = await tx.documentVersion.count({
+        where: { documentId, status: { in: ['UPLOADED', 'PROCESSING'] } },
+      });
+      if (inProgress > 0) {
+        throw new AppError(
+          409,
+          'VERSION_IN_PROGRESS',
+          'A version of this document is still processing. Wait until it finishes, then upload again.',
+        );
+      }
+
+      const latest = await tx.documentVersion.aggregate({
+        where: { documentId },
+        _max: { versionNumber: true },
+      });
+      const version = await tx.documentVersion.create({
+        data: {
+          documentId,
+          versionNumber: (latest._max.versionNumber ?? 0) + 1,
+          status: 'UPLOADED',
+          originalFilename: filename,
+          storageKey,
+          mimeType: 'application/pdf',
+          sizeBytes: file.contents.length,
+          sha256,
+        },
+        select: { id: true },
+      });
+      // A document with nothing searchable (its first version failed) is processing again.
+      // One with an active version stays READY and keeps answering from it.
+      await tx.document.updateMany({
+        where: { id: documentId, status: 'FAILED' },
+        data: { status: 'PROCESSING' },
+      });
+      return version.id;
+    });
+  } catch (err) {
+    await deleteFile(storageKey).catch((cleanupErr: unknown) => {
+      logger.error({ err: cleanupErr, storageKey }, 'Could not remove file after a failed version upload');
+    });
+    throw err;
+  }
+  return { document: await getDocument(ownerId, documentId), versionId };
+}
+
+/**
  * Rejects a file the user already has as a live document (uploading, processing or ready).
  * Failed and superseded versions don't count, so a failed upload can simply be retried.
  */
