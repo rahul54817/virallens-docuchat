@@ -31,6 +31,17 @@ const envSchema = z.object({
   /** Retries for rate limits (429), server errors and dropped connections, with backoff. */
   OPENAI_MAX_RETRIES: z.coerce.number().int().min(0).max(10).default(4),
   OPENAI_TIMEOUT_MS: z.coerce.number().int().min(1000).default(60_000),
+  /** Chat model for answers. Must support JSON-schema structured output. */
+  OPENAI_CHAT_MODEL: z.string().min(1).default('gpt-4o-mini'),
+
+  /** Chunks retrieved per question. */
+  RETRIEVAL_TOP_K: z.coerce.number().int().min(1).max(20).default(5),
+  /**
+   * Minimum cosine similarity for a chunk to be used as context. Depends on the embedding model:
+   * ~0.3 suits OpenAI text-embedding-3-small; Gemini gemini-embedding-001 scores unrelated text
+   * at ~0.43-0.49, so it needs ~0.5 (measured; see .env.example).
+   */
+  RELEVANCE_THRESHOLD: z.coerce.number().min(-1).max(1).default(0.3),
 
   JWT_SECRET: z.string().min(32, 'must be at least 32 characters'),
   /** Session lifetime, e.g. "15m", "12h", "1d". Also the cookie's max age. */

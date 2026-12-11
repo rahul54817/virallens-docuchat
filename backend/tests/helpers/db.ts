@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { prisma } from '../../src/db/prisma.js';
 import { toVectorLiteral } from '../../src/utils/vector.js';
+import { fakeEmbedding } from './fake-embedder.js';
 
 /** Empties every table. Only ever runs against the *_test database (see vitest.config.ts). */
 export async function resetDatabase(): Promise<void> {
@@ -70,4 +71,36 @@ export async function insertChunk(input: ChunkInput): Promise<string> {
 export async function countChunks(): Promise<number> {
   const rows = await prisma.$queryRaw<{ count: bigint }[]>`SELECT count(*) FROM document_chunks`;
   return Number(rows[0]?.count ?? 0);
+}
+
+/**
+ * A READY document whose active version holds the given chunks, embedded with the test fake
+ * embedder so that retrieval by question text behaves realistically.
+ */
+export async function createSearchableDocument(
+  ownerId: string,
+  name: string,
+  chunks: Array<{ content: string; page: number }>,
+) {
+  const { document, version } = await createDocumentWithVersion(ownerId, name);
+  await prisma.documentVersion.update({ where: { id: version.id }, data: { status: 'READY' } });
+  await prisma.document.update({
+    where: { id: document.id },
+    data: { status: 'READY', activeVersionId: version.id },
+  });
+  const chunkIds: string[] = [];
+  for (const [chunkIndex, chunk] of chunks.entries()) {
+    chunkIds.push(
+      await insertChunk({
+        ownerId,
+        documentId: document.id,
+        versionId: version.id,
+        chunkIndex,
+        embedding: fakeEmbedding(chunk.content),
+        content: chunk.content,
+        pageStart: chunk.page,
+      }),
+    );
+  }
+  return { document, version, chunkIds };
 }

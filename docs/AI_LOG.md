@@ -103,3 +103,17 @@ Format:
   against Gemini: 5 texts in 3 batches → 5 vectors of 1536 dimensions, each of length 1.0.
 - Lesson: mocks of an external API only test the code against the author's beliefs about that API;
   one real call before relying on them is worth it.
+
+## 2026-12-11 — Citation excerpts quoted the wrong part of the chunk
+- What the AI did: built each citation's excerpt by picking the sentence sharing the most words with
+  the question, then widening it to 500 characters. Unit tests passed (they used a distinctive
+  filler-plus-one-match chunk).
+- Why it was wrong: common words ("the", "for", "are") counted as matches, table rows weren't
+  separate pieces, and widening to the full 500 characters buried the match. On the real sample
+  report, "What are the main risks for 2027?" got an excerpt starting with the dividend sentence,
+  and the Q3 revenue question got prose instead of the table row the answer came from.
+- How it was caught: the live end-to-end run against Gemini and the sample PDF printed each
+  citation's excerpt; the AI compared them with the answers.
+- Fix: stop words are ignored; the excerpt is the paragraph or table (with its caption/heading)
+  with the highest keyword density, narrowed only if it exceeds 500 characters. Checked against the
+  real chunk for four questions, and added a test for the table case.

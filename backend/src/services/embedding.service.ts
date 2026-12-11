@@ -1,5 +1,6 @@
 import OpenAI from 'openai';
 import { env } from '../config/env.js';
+import { describeApiError } from '../utils/describe-api-error.js';
 
 /**
  * Turns texts into embedding vectors. Ingestion and (later) question answering depend on this
@@ -115,13 +116,6 @@ function normalize(vector: number[]): number[] {
   return vector.map((value) => value / length);
 }
 
-/** Status and type of an API failure, without request bodies (which contain document text). */
-function describeApiError(err: unknown): string {
-  if (err instanceof OpenAI.APIError) {
-    return `${err.constructor.name}${err.status ? ` (HTTP ${err.status})` : ''}`;
-  }
-  return err instanceof Error ? err.name : 'unknown error';
-}
 
 let defaultEmbedder: Embedder | undefined;
 
