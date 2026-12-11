@@ -124,7 +124,7 @@ export async function listDocuments(
   ownerId: string,
   query: ListDocumentsQuery,
 ): Promise<{ documents: DocumentSummaryDto[]; pagination: Pagination }> {
-  const where = visibleTo(ownerId);
+  const where = query.status ? { ownerId, status: query.status } : visibleTo(ownerId);
   const [rows, total] = await prisma.$transaction([
     prisma.document.findMany({
       where,

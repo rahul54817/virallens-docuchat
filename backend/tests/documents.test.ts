@@ -285,6 +285,22 @@ describe('GET /api/documents', () => {
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
   });
 
+  it("filters by status, still only within the user's own documents", async () => {
+    const alice = await signedInAgent();
+    const bob = await signedInAgent();
+    const ready = (await uploadPdf(alice, pdfBytes(), 'ready.pdf').expect(201)).body.data.document.id;
+    await uploadPdf(alice, pdfBytes(), 'pending.pdf').expect(201);
+    const bobs = (await uploadPdf(bob, pdfBytes(), 'bobs.pdf').expect(201)).body.data.document.id;
+    await prisma.document.updateMany({ where: { id: { in: [ready, bobs] } }, data: { status: 'READY' } });
+
+    const res = await alice.get('/api/documents?status=READY').expect(200);
+
+    expect(res.body.data.documents.map((d: { name: string }) => d.name)).toEqual(['ready.pdf']);
+    expect(res.body.data.pagination.total).toBe(1);
+    // Documents being deleted can't be requested by status.
+    await alice.get('/api/documents?status=DELETING').expect(400);
+  });
+
   it('hides documents that are being deleted', async () => {
     const agent = await signedInAgent();
     const upload = await uploadPdf(agent).expect(201);
