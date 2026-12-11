@@ -72,3 +72,34 @@ Format:
 - How it was caught: the AI re-read `server.ts` after wiring it, before running anything, and noticed
   the reset assumes no job is running, which only holds before the server listens.
 - Fix: `await resumePendingIngestion(...)` before `app.listen()`.
+
+## 2026-12-11 — "Only the active version is searchable" had no test of its own
+- What the AI did: wrote the vector search SQL with three freshness filters (the document's
+  `active_version_id` must equal the chunk's version, the document must be `READY`, the version must
+  be `READY`) and a test that an old version's chunks are excluded. The test's old version was
+  `SUPERSEDED`.
+- Why it was wrong: a `SUPERSEDED` version is already excluded by the version-status filter, so the
+  test passed whether or not the active-version check existed. The rule from CLAUDE.md ("only the
+  active version is searchable") was not actually tested; a later refactor could drop that join
+  condition with the whole suite still green.
+- How it was caught: mutation check. The AI deleted each filter from the SQL in turn and re-ran the
+  tests. Removing the owner filter or either status filter failed tests; removing the
+  active-version condition did not (25 of 25 passed).
+- Fix: added a test with an inactive version that is still `READY` and has chunks; it must not be
+  returned. Re-ran the mutation: that test now fails without the condition and passes with it.
+
+## 2026-12-11 — Embedder rejected every real Gemini response
+- What the AI did: the embedder sorts returned vectors by `index` and rejects any response whose
+  indexes aren't exactly 0..n-1. The unit tests used stubbed API responses that always included
+  `index`, written from the OpenAI API's documented shape.
+- Why it was wrong: Gemini's OpenAI-compatible endpoint omits `index` on the first vector, since
+  protobuf JSON drops fields whose value is 0. Every Gemini request would have failed as
+  "unexpected indexes", and every upload would have ended FAILED. The mocks passed because they
+  encoded the same assumption as the code.
+- How it was caught: before wiring up the key, the AI called the live endpoint with two inputs and
+  printed the response's shape: `indexes: ,1`.
+- Fix: a missing `index` is read as 0; the strict 0..n-1 check still rejects ambiguous responses
+  (e.g. two vectors without an index). Added tests for both cases, then re-ran the real embedder
+  against Gemini: 5 texts in 3 batches → 5 vectors of 1536 dimensions, each of length 1.0.
+- Lesson: mocks of an external API only test the code against the author's beliefs about that API;
+  one real call before relying on them is worth it.

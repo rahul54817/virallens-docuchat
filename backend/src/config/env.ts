@@ -18,6 +18,20 @@ const envSchema = z.object({
     .regex(/^postgres(ql)?:\/\//, 'must be a postgresql:// connection string'),
   EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().default(1536),
 
+  /** Key for the OpenAI API, or for any OpenAI-compatible API set in OPENAI_BASE_URL. */
+  OPENAI_API_KEY: z.string().min(1),
+  /**
+   * Optional OpenAI-compatible endpoint, e.g. Gemini's
+   * https://generativelanguage.googleapis.com/v1beta/openai/. Empty means OpenAI itself.
+   */
+  OPENAI_BASE_URL: z.preprocess((value) => (value === '' ? undefined : value), z.url().optional()),
+  OPENAI_EMBEDDING_MODEL: z.string().min(1).default('text-embedding-3-small'),
+  /** Texts sent per embeddings request. */
+  EMBEDDING_BATCH_SIZE: z.coerce.number().int().min(1).max(2048).default(64),
+  /** Retries for rate limits (429), server errors and dropped connections, with backoff. */
+  OPENAI_MAX_RETRIES: z.coerce.number().int().min(0).max(10).default(4),
+  OPENAI_TIMEOUT_MS: z.coerce.number().int().min(1000).default(60_000),
+
   JWT_SECRET: z.string().min(32, 'must be at least 32 characters'),
   /** Session lifetime, e.g. "15m", "12h", "1d". Also the cookie's max age. */
   JWT_EXPIRES_IN: z

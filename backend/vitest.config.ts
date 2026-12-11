@@ -21,6 +21,8 @@ export default defineConfig({
       AUTH_RATE_LIMIT_MAX: '1000',
       FRONTEND_ORIGIN: 'http://localhost:3000',
       COOKIE_SECURE: 'false',
+      // Never used for real calls: tests inject fake embedders and chat clients.
+      OPENAI_API_KEY: 'test-key-not-used',
       // Uploads go to a throwaway directory that the document tests empty between tests.
       STORAGE_DIR: path.join(os.tmpdir(), 'docuchat-test-storage'),
       // Small limit so the oversized-upload test doesn't need a 25 MB buffer.
