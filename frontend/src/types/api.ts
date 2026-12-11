@@ -12,8 +12,15 @@ export interface ApiErrorBody {
   };
 }
 
-export interface HealthStatus {
-  status: "ok";
-  uptimeSeconds: number;
-  timestamp: string;
+/** A Zod issue as returned by the backend in `error.details` for VALIDATION_ERROR. */
+export interface ValidationIssue {
+  path: string;
+  message: string;
+}
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  createdAt: string;
 }

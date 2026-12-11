@@ -52,6 +52,17 @@ Product principles (from user research — every change must respect them):
 - Vector search SQL must filter by `owner_id`, the document's active version, and `status = 'READY'`
   in the same SQL statement. Never fetch chunks and filter in application memory.
 - Passwords: bcrypt. Auth: JWT in an HttpOnly, SameSite cookie (`Secure` in production).
+  - Session = HS256 JWT (`sub` = user id) in the `docuchat_session` cookie, `SameSite=Lax`. Verification pins
+    the algorithm and issuer. `requireAuth` re-loads the user each request (deleted users lose access at once).
+  - Protected handlers read the user with `getAuthUser(req)`. Never accept a user id from the client.
+  - Login returns one generic 401 for unknown email and wrong password, and always runs one bcrypt
+    comparison, so neither the message nor the timing reveals which emails have accounts.
+  - Passwords are capped at 72 bytes (bcrypt silently ignores the rest).
+  - CSRF: SameSite=Lax plus `originCheck` (state-changing requests with a foreign `Origin` get 403).
+  - Rate limits key on `req.ip`. `TRUST_PROXY` is a hop count (default 1 = the Next.js proxy). Never
+    set it to IP ranges: Docker traffic comes from private addresses, which makes X-Forwarded-For spoofable.
+  - The frontend route guards (`RequireAuth`) are UX only; the backend enforces auth on every call.
+    Don't add a Next `proxy.ts` for auth (see the body-size note above).
 - API responses never include password hashes, tokens, API keys, storage paths or stack traces.
 - Uploads: check size limit, MIME type **and** the `%PDF-` magic bytes; store under a generated UUID name.
 - Raw SQL is always parameterized. Never interpolate strings into SQL.

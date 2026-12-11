@@ -17,6 +17,31 @@ const envSchema = z.object({
     .string()
     .regex(/^postgres(ql)?:\/\//, 'must be a postgresql:// connection string'),
   EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().default(1536),
+
+  JWT_SECRET: z.string().min(32, 'must be at least 32 characters'),
+  /** Session lifetime, e.g. "15m", "12h", "1d". Also the cookie's max age. */
+  JWT_EXPIRES_IN: z
+    .string()
+    .regex(/^\d+[smhd]$/, 'use a number followed by s, m, h or d (e.g. 1d)')
+    .default('1d'),
+  COOKIE_SECURE: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  BCRYPT_ROUNDS: z.coerce.number().int().min(4).max(15).default(12),
+  /** Max login/signup attempts per IP per 15 minutes. */
+  AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+  /**
+   * Express "trust proxy" setting: how many proxy hops sit in front of the API. The default (1) is the
+   * Next.js proxy, which appends the real client IP to X-Forwarded-For; req.ip is that last entry.
+   * Increase it only if another proxy (e.g. a load balancer) is added in front of Next.js.
+   * Don't trust IP ranges here: browser traffic arrives from private Docker addresses, so trusting
+   * private ranges would let clients spoof X-Forwarded-For and get a fresh rate-limit bucket per request.
+   */
+  TRUST_PROXY: z
+    .string()
+    .default('1')
+    .transform((value) => (/^\d+$/.test(value) ? Number(value) : value)),
   LOG_LEVEL: z
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),

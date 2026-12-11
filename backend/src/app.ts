@@ -6,14 +6,24 @@ import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
+import { originCheck } from './middleware/origin-check.js';
+import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
 import { logger } from './utils/logger.js';
 
+export interface AppOptions {
+  /** Overrides AUTH_RATE_LIMIT_MAX (tests use a low value to exercise the limiter). */
+  authRateLimitMax?: number;
+}
+
 /** Builds the Express app without listening, so tests can drive it with supertest. */
-export function createApp(): Express {
+export function createApp(options: AppOptions = {}): Express {
   const app = express();
 
   app.disable('x-powered-by');
+  // req.ip must be the real client (forwarded by the Next.js proxy), or every user would share
+  // one rate-limit bucket. Only proxies on private networks are trusted (see TRUST_PROXY).
+  app.set('trust proxy', env.TRUST_PROXY);
 
   app.use(
     pinoHttp({
@@ -43,8 +53,13 @@ export function createApp(): Express {
 
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
+  app.use(originCheck(env.FRONTEND_ORIGIN));
 
   app.use('/api/health', healthRouter);
+  app.use(
+    '/api/auth',
+    createAuthRouter({ rateLimitMax: options.authRateLimitMax ?? env.AUTH_RATE_LIMIT_MAX }),
+  );
 
   app.use(notFoundHandler);
   app.use(errorHandler);

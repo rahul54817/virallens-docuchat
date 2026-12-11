@@ -48,3 +48,17 @@ Format:
 - Fix: composite foreign keys `(document_id, owner_id) → documents(id, owner_id)` and
   `(version_id, document_id) → document_versions(id, document_id)`. Tests insert a mismatched chunk and
   assert the database rejects it by constraint name.
+
+## 2026-12-11 — Rate limiter could be bypassed with a spoofed header
+- What the AI did: set Express `trust proxy` to `loopback, linklocal, uniquelocal`, reasoning that the
+  API is only reachable from the Next.js proxy on a private network, so private addresses are proxies.
+- Why it was wrong: the *clients* also arrive from private addresses (localhost in development, the
+  Docker gateway in compose). Express therefore treated the client as a trusted proxy too and took
+  `req.ip` from the client-supplied `X-Forwarded-For` header. Any client could send a different fake IP
+  on each request and get a fresh login rate-limit bucket, defeating brute-force protection.
+  All automated tests passed, because supertest talks to Express directly, without the Next proxy.
+- How it was caught: while checking how the rate limit behaves through the real proxy, the AI noticed
+  the trust rule matched the client's own address. Verified by sending logins through the Next.js
+  proxy with fake `X-Forwarded-For` values: each one got a fresh limit (`RateLimit: r=19` every time).
+- Fix: `TRUST_PROXY` is now a hop count, default `1`, because Next.js appends the real client IP.
+  Re-tested through the proxy: fake headers share one bucket (`r=19`, `18`, `17`).

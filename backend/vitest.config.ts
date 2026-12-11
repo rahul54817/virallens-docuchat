@@ -12,6 +12,13 @@ export default defineConfig({
       NODE_ENV: 'test',
       LOG_LEVEL: 'silent',
       DATABASE_URL: getTestDatabaseUrl(),
+      JWT_SECRET: 'test-secret-that-is-at-least-32-characters-long',
+      // Minimum bcrypt cost keeps the suite fast; production uses BCRYPT_ROUNDS (default 12).
+      BCRYPT_ROUNDS: '4',
+      // High default so ordinary tests never trip the limiter; one test builds an app with a low limit.
+      AUTH_RATE_LIMIT_MAX: '1000',
+      FRONTEND_ORIGIN: 'http://localhost:3000',
+      COOKIE_SECURE: 'false',
     },
   },
 });
