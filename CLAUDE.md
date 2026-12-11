@@ -24,10 +24,24 @@ Product principles (from user research — every change must respect them):
     docs in `node_modules/next/dist/docs/` before using a Next API. `middleware` is now `proxy.ts`.
   - Do not add a `proxy.ts` without setting `experimental.proxyClientMaxBodySize` ≥ the upload limit:
     with a proxy, Next buffers request bodies and silently truncates them at 10 MB by default.
+  - `cacheComponents` is on. Wrap any component using `useSearchParams` in `<Suspense>`. Don't read
+    the clock (`Date.now()`, `new Date()`) or randomness during render: format the given timestamps.
+  - Signed-in screens live in the `app/(app)/` route group (shared `AppShell` + `RequireAuth`). Data is
+    loaded client-side with `hooks/use-resource.ts` (abort on change, optional polling).
+  - ESLint includes the React Compiler rules: no `useCallback`/`useMemo` around module-level
+    functions, `useWatch` instead of react-hook-form's `watch()`, no synchronous setState in effects.
+  - Security headers (CSP without nonces, frame denial, etc.) are set in `next.config.ts`. Loading a
+    script, style, font or API from another origin needs a deliberate CSP change.
 - `backend/` — Express + TypeScript REST API. Layers: `routes → controller → service → prisma/db`.
   - `src/modules/{auth,documents,chat}` — HTTP layer + module-specific services.
-  - `src/services/` — shared pipeline services: pdf, chunking, embedding, vector-search, rag, llm.
+  - `src/services/` — shared pipeline services: pdf, chunking, embedding, chunk-storage, ingestion,
+    vector-search, rag-prompt, rag, llm, storage.
   - Ingestion code and chat/RAG code stay separate.
+  - Ingestion runs in an in-process queue (`ingestionQueue`); `server.ts` re-queues interrupted work
+    and finishes pending deletions **before** listening. Both assume a single backend instance.
+- AI: any OpenAI-compatible API through the `openai` SDK (`OPENAI_BASE_URL`). Development used Gemini's
+  free tier (`gemini-embedding-001`, 1536 dims; `RELEVANCE_THRESHOLD=0.5`). The threshold is
+  per-embedding-model; recalibrate it when changing models. Gemini omits `index` on the first vector.
 - PostgreSQL + pgvector via Prisma. Vector columns/queries use parameterized raw SQL (`Prisma.sql` / `$queryRaw`).
 - Uploaded files live in a private directory (`STORAGE_DIR`), never served statically.
 - `docker compose up --build` runs db + backend + frontend.
@@ -59,11 +73,15 @@ Product principles (from user research — every change must respect them):
     comparison, so neither the message nor the timing reveals which emails have accounts.
   - Passwords are capped at 72 bytes (bcrypt silently ignores the rest).
   - CSRF: SameSite=Lax plus `originCheck` (state-changing requests with a foreign `Origin` get 403).
-  - Rate limits key on `req.ip`. `TRUST_PROXY` is a hop count (default 1 = the Next.js proxy). Never
+  - Rate limits: auth per IP; uploads and questions per user (`keyGenerator` on the session user).
+    Auth limits key on `req.ip`. `TRUST_PROXY` is a hop count (default 1 = the Next.js proxy). Never
     set it to IP ranges: Docker traffic comes from private addresses, which makes X-Forwarded-For spoofable.
   - The frontend route guards (`RequireAuth`) are UX only; the backend enforces auth on every call.
     Don't add a Next `proxy.ts` for auth (see the body-size note above).
 - API responses never include password hashes, tokens, API keys, storage paths or stack traces.
+  `tests/workflow.test.ts` scans every response of the main flow for these; keep it passing.
+- Database outages map to 503 `SERVICE_UNAVAILABLE` in the error handler; other errors stay a generic 500.
+- `JWT_SECRET` must not be the `.env.example` placeholder (validated); keep placeholders invalid.
 - Uploads: check size limit, MIME type **and** the `%PDF-` magic bytes; store under a generated UUID name.
 - Raw SQL is always parameterized. Never interpolate strings into SQL.
 - Never disable a security check to make something work. Never commit secrets; use `.env` (git-ignored).
@@ -89,11 +107,27 @@ Product principles (from user research — every change must respect them):
   user's chunks via the `owner_id` index. Revisit with HNSW + iterative scans at ~100k chunks per user.
 - Multi-step state changes (e.g. switching the active version) happen inside a transaction.
 
+## Versioning and deletion rules
+- One version per document is processed at a time (409 `VERSION_IN_PROGRESS`, checked under the
+  document row lock). The active version switches only in `storeChunksAndActivate`'s transaction,
+  which also marks the old one SUPERSEDED and deletes its chunks. Superseded rows and files are kept
+  as history until the document is deleted. A failed version never changes the active one.
+- Deletion order is fixed (`document-deletion.service.ts`): set `DELETING` (hidden from every query
+  at once) → delete files → one transaction that redacts answers citing the document
+  (`SOURCE_DELETED_MESSAGE`, all their citations removed) and deletes the document row (cascade).
+  Never delete rows before files: the `DELETING` row is the record of what remains to clean up.
+- Every query that returns documents to users must exclude `DELETING` (see `visibleTo`).
+
 ## RAG rules
 - Answer only from retrieved context; refuse when the best similarity is below `RELEVANCE_THRESHOLD`.
 - Document text goes inside clearly delimited blocks in the prompt and is labelled as untrusted data.
 - Citations are built server-side from retrieved chunk metadata (document id/name, page, chunk id, excerpt).
   The model may reference sources by their label; it must not be the origin of page numbers or ids.
+- The model returns strict JSON `{status, answer, sources}`. Unknown source numbers are dropped (and
+  their `[n]` markers removed); an answer with no valid citation becomes a refusal.
+- An assistant message is stored only together with its question and only after the answer exists:
+  AI failures (503) and timeouts (504) store nothing. Refusals are stored without citations.
+  `MessageDto.kind` (question/answer/no_answer/source_deleted) is derived server-side; the UI relies on it.
 
 ## Testing expectations
 - Backend: Vitest + Supertest against a real Postgres (pgvector) test database: the configured database name
@@ -103,6 +137,10 @@ Product principles (from user research — every change must respect them):
 - Required coverage: auth, ownership/isolation, upload validation, versioning, deletion, retrieval filters,
   no-context refusal, citation correctness, prompt-injection handling.
 - OpenAI calls are mocked in tests via the service interfaces; never hit the real API in tests.
+  Use `tests/helpers/fake-embedder.ts` (deterministic bag-of-words vectors, so search is realistic),
+  `fake-chat-model.ts`, `pdf.ts` (real PDFs via pdf-lib) and `db.ts`. Apps under test get fakes via
+  `createApp({ answer, startProcessing, ...RateLimitMax })`.
+- For a new safeguard, mutation-test it: remove it, confirm a test fails, restore it.
 - A change is not done until `npm run typecheck` and `npm test` pass.
 
 ## Working style for AI assistants
