@@ -42,6 +42,14 @@ const envSchema = z.object({
     .string()
     .default('1')
     .transform((value) => (/^\d+$/.test(value) ? Number(value) : value)),
+  /** Private directory for uploaded PDFs, resolved to an absolute path. Never served statically. */
+  STORAGE_DIR: z
+    .string()
+    .min(1)
+    .default('./storage')
+    .transform((dir) => path.resolve(dir)),
+  /** Largest accepted PDF upload, in megabytes. */
+  MAX_UPLOAD_MB: z.coerce.number().int().min(1).max(200).default(25),
   LOG_LEVEL: z
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),

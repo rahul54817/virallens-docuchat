@@ -1,3 +1,5 @@
+import os from 'node:os';
+import path from 'node:path';
 import { defineConfig } from 'vitest/config';
 import { getTestDatabaseUrl } from './tests/setup/test-database-url.js';
 
@@ -19,6 +21,10 @@ export default defineConfig({
       AUTH_RATE_LIMIT_MAX: '1000',
       FRONTEND_ORIGIN: 'http://localhost:3000',
       COOKIE_SECURE: 'false',
+      // Uploads go to a throwaway directory that the document tests empty between tests.
+      STORAGE_DIR: path.join(os.tmpdir(), 'docuchat-test-storage'),
+      // Small limit so the oversized-upload test doesn't need a 25 MB buffer.
+      MAX_UPLOAD_MB: '1',
     },
   },
 });

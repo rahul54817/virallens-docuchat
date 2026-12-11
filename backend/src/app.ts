@@ -8,6 +8,7 @@ import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { originCheck } from './middleware/origin-check.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
+import { documentsRouter } from './modules/documents/documents.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
 import { logger } from './utils/logger.js';
 
@@ -60,6 +61,7 @@ export function createApp(options: AppOptions = {}): Express {
     '/api/auth',
     createAuthRouter({ rateLimitMax: options.authRateLimitMax ?? env.AUTH_RATE_LIMIT_MAX }),
   );
+  app.use('/api/documents', documentsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
