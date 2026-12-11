@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile as readFromDisk, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { env } from '../config/env.js';
 
@@ -35,6 +35,10 @@ export async function saveFile(contents: Buffer): Promise<string> {
     throw err;
   }
   return storageKey;
+}
+
+export async function readFile(storageKey: string): Promise<Buffer> {
+  return readFromDisk(resolveStoragePath(storageKey));
 }
 
 /** Deletes a stored file. Succeeds if it is already gone, so retries are safe. */

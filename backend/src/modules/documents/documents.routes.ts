@@ -3,12 +3,21 @@ import { requireAuth } from '../../middleware/require-auth.js';
 import { uploadPdf } from '../../middleware/upload-pdf.js';
 import * as controller from './documents.controller.js';
 
-export const documentsRouter = Router();
+export interface DocumentsRouterOptions {
+  /** Starts background processing of a newly uploaded version. */
+  startProcessing: (versionId: string) => void;
+}
 
-// Every document route is private. requireAuth runs before uploadPdf, so an anonymous upload is
-// rejected before its body is read.
-documentsRouter.use(requireAuth);
+export function createDocumentsRouter(options: DocumentsRouterOptions): Router {
+  const router = Router();
 
-documentsRouter.post('/upload', uploadPdf, controller.upload);
-documentsRouter.get('/', controller.list);
-documentsRouter.get('/:id', controller.getOne);
+  // Every document route is private. requireAuth runs before uploadPdf, so an anonymous upload is
+  // rejected before its body is read.
+  router.use(requireAuth);
+
+  router.post('/upload', uploadPdf, controller.createUploadHandler(options.startProcessing));
+  router.get('/', controller.list);
+  router.get('/:id', controller.getOne);
+
+  return router;
+}

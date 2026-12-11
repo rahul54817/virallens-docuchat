@@ -62,3 +62,13 @@ Format:
   proxy with fake `X-Forwarded-For` values: each one got a fresh limit (`RateLimit: r=19` every time).
 - Fix: `TRUST_PROXY` is now a hop count, default `1`, because Next.js appends the real client IP.
   Re-tested through the proxy: fake headers share one bucket (`r=19`, `18`, `17`).
+
+## 2026-12-11 — Restart recovery could reset a live processing job
+- What the AI did: on startup, the server called `app.listen()` first and then ran
+  `resumePendingIngestion`, which resets every `PROCESSING` version to `UPLOADED` and re-queues it.
+- Why it was wrong: the server was already accepting uploads while the reset ran. A new upload whose
+  processing had just started would be flipped back to `UPLOADED` mid-job; its later status updates
+  (which only match `PROCESSING`) would then be lost, leaving the version stuck.
+- How it was caught: the AI re-read `server.ts` after wiring it, before running anything, and noticed
+  the reset assumes no job is running, which only holds before the server listens.
+- Fix: `await resumePendingIngestion(...)` before `app.listen()`.

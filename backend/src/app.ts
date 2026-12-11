@@ -8,13 +8,16 @@ import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { originCheck } from './middleware/origin-check.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
-import { documentsRouter } from './modules/documents/documents.routes.js';
+import { createDocumentsRouter } from './modules/documents/documents.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
+import { ingestionQueue } from './services/ingestion.service.js';
 import { logger } from './utils/logger.js';
 
 export interface AppOptions {
   /** Overrides AUTH_RATE_LIMIT_MAX (tests use a low value to exercise the limiter). */
   authRateLimitMax?: number;
+  /** Overrides background processing of uploads (tests run it explicitly, or not at all). */
+  startProcessing?: (versionId: string) => void;
 }
 
 /** Builds the Express app without listening, so tests can drive it with supertest. */
@@ -61,7 +64,12 @@ export function createApp(options: AppOptions = {}): Express {
     '/api/auth',
     createAuthRouter({ rateLimitMax: options.authRateLimitMax ?? env.AUTH_RATE_LIMIT_MAX }),
   );
-  app.use('/api/documents', documentsRouter);
+  app.use(
+    '/api/documents',
+    createDocumentsRouter({
+      startProcessing: options.startProcessing ?? ((versionId) => ingestionQueue.enqueue(versionId)),
+    }),
+  );
 
   app.use(notFoundHandler);
   app.use(errorHandler);

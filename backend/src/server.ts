@@ -1,9 +1,15 @@
 import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { prisma } from './db/prisma.js';
+import { ingestionQueue, resumePendingIngestion } from './services/ingestion.service.js';
 import { logger } from './utils/logger.js';
 
 const app = createApp();
+
+// Re-queue uploads whose processing a restart interrupted. This runs before the server accepts
+// requests, so it can't mistake a brand-new upload's job for an abandoned one.
+const resumed = await resumePendingIngestion((versionId) => ingestionQueue.enqueue(versionId));
+if (resumed > 0) logger.info({ count: resumed }, 'Resumed pending document processing');
 
 const server = app.listen(env.BACKEND_PORT, () => {
   logger.info({ port: env.BACKEND_PORT, env: env.NODE_ENV }, 'Backend listening');

@@ -8,9 +8,12 @@ import { env } from '../src/config/env.js';
 import { prisma } from '../src/db/prisma.js';
 import { resetDatabase } from './helpers/db.js';
 
-const app = createApp();
+// Processing is replaced by a recorder: these tests cover the upload itself (see ingestion.test.ts).
+const startProcessing = vi.fn<(versionId: string) => void>();
+const app = createApp({ startProcessing });
 
 beforeEach(async () => {
+  startProcessing.mockClear();
   await resetDatabase();
   await rm(env.STORAGE_DIR, { recursive: true, force: true });
   await mkdir(env.STORAGE_DIR, { recursive: true });
@@ -74,6 +77,9 @@ describe('POST /api/documents/upload', () => {
     expect(version.storageKey).toMatch(/^[0-9a-f-]{36}\.pdf$/);
     expect(await storedFiles()).toEqual([version.storageKey]);
     expect(await readFile(path.join(env.STORAGE_DIR, version.storageKey))).toEqual(contents);
+
+    // Processing starts in the background for exactly the new version.
+    expect(startProcessing).toHaveBeenCalledExactlyOnceWith(version.id);
   });
 
   it('takes the owner from the session, never from the request', async () => {
@@ -108,6 +114,7 @@ describe('POST /api/documents/upload', () => {
     expect(res.body.error.code).toBe('UNSUPPORTED_FILE_TYPE');
     expect(await prisma.document.count()).toBe(0);
     expect(await storedFiles()).toEqual([]);
+    expect(startProcessing).not.toHaveBeenCalled();
   });
 
   it('rejects a file that claims to be a PDF but lacks the %PDF- signature', async () => {

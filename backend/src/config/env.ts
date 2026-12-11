@@ -50,9 +50,23 @@ const envSchema = z.object({
     .transform((dir) => path.resolve(dir)),
   /** Largest accepted PDF upload, in megabytes. */
   MAX_UPLOAD_MB: z.coerce.number().int().min(1).max(200).default(25),
+
+  /** Target chunk length in tokens (cl100k_base, the tokenizer of text-embedding-3-small). */
+  CHUNK_SIZE_TOKENS: z.coerce.number().int().min(100).max(8000).default(800),
+  /** Tokens of trailing context repeated at the start of the next chunk. Must be < chunk size. */
+  CHUNK_OVERLAP_TOKENS: z.coerce.number().int().min(0).default(120),
+  /** PDFs with more pages are rejected rather than processed. */
+  MAX_PDF_PAGES: z.coerce.number().int().min(1).default(2000),
+  /** A version still processing after this long is marked FAILED. */
+  PROCESSING_TIMEOUT_MS: z.coerce.number().int().min(1000).default(5 * 60 * 1000),
+  /** How many documents are processed at the same time (PDF parsing is CPU and memory heavy). */
+  PROCESSING_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(2),
   LOG_LEVEL: z
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),
+}).refine((env) => env.CHUNK_OVERLAP_TOKENS < env.CHUNK_SIZE_TOKENS, {
+  path: ['CHUNK_OVERLAP_TOKENS'],
+  message: 'must be smaller than CHUNK_SIZE_TOKENS',
 });
 
 export type Env = z.infer<typeof envSchema>;
