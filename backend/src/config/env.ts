@@ -43,6 +43,13 @@ const envSchema = z.object({
    */
   RELEVANCE_THRESHOLD: z.coerce.number().min(-1).max(1).default(0.3),
 
+  /** Questions a user may ask per minute (each one calls the embedding and chat APIs). */
+  CHAT_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
+  /** Earlier messages sent to the model as conversation context. */
+  CHAT_HISTORY_MESSAGES: z.coerce.number().int().min(0).max(20).default(6),
+  /** Longest time one answer may take, including retries. */
+  CHAT_TIMEOUT_MS: z.coerce.number().int().min(1000).default(90_000),
+
   JWT_SECRET: z.string().min(32, 'must be at least 32 characters'),
   /** Session lifetime, e.g. "15m", "12h", "1d". Also the cookie's max age. */
   JWT_EXPIRES_IN: z

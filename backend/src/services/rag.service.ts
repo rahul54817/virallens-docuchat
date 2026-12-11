@@ -51,6 +51,11 @@ export interface AnswerQuestionInput {
   documentIds?: string[];
   /** Earlier turns of the conversation, oldest first (plain text, no sources). */
   history?: ChatMessage[];
+  /**
+   * The previous question in the conversation. A follow-up ("and in Q4?") often can't be matched
+   * on its own, so retrieval also searches with it combined with this text, keeping the better match.
+   */
+  previousQuestion?: string;
   signal?: AbortSignal;
 }
 
@@ -74,15 +79,7 @@ export async function answerQuestion(
   const question = input.question.trim();
   if (question === '') throw new Error('Question must not be empty');
 
-  const [queryEmbedding] = await deps.embedder.embed([question], input.signal);
-  if (!queryEmbedding) throw new Error('Embedder returned no vector for the question');
-
-  const retrieved = await searchChunks({
-    ownerId: input.ownerId,
-    embedding: queryEmbedding,
-    topK: deps.topK,
-    documentIds: input.documentIds,
-  });
+  const retrieved = await retrieve(input, question, deps);
   const relevant = retrieved.filter((chunk) => chunk.score >= deps.relevanceThreshold);
   logger.debug(
     { retrieved: retrieved.length, relevant: relevant.length, bestScore: retrieved[0]?.score },
@@ -120,6 +117,37 @@ export async function answerQuestion(
       toCitation(label, byLabel.get(label) as RetrievedChunk, question),
     ),
   };
+}
+
+/**
+ * Owner-scoped search for the question. With a previous question, the question is also searched
+ * combined with it (both embedded in one request); each chunk keeps its best score, so a follow-up
+ * finds its context while a change of topic still matches on the question alone.
+ */
+async function retrieve(
+  input: AnswerQuestionInput,
+  question: string,
+  deps: RagDependencies,
+): Promise<RetrievedChunk[]> {
+  const previous = input.previousQuestion?.trim();
+  const queries = previous ? [question, `${previous}\n${question}`] : [question];
+  const embeddings = await deps.embedder.embed(queries, input.signal);
+  if (embeddings.length !== queries.length) throw new Error('Embedder returned the wrong number of vectors');
+
+  const best = new Map<string, RetrievedChunk>();
+  for (const embedding of embeddings) {
+    const results = await searchChunks({
+      ownerId: input.ownerId,
+      embedding,
+      topK: deps.topK,
+      documentIds: input.documentIds,
+    });
+    for (const chunk of results) {
+      const seen = best.get(chunk.chunkId);
+      if (!seen || chunk.score > seen.score) best.set(chunk.chunkId, chunk);
+    }
+  }
+  return [...best.values()].sort((a, b) => b.score - a.score).slice(0, deps.topK);
 }
 
 function defaultDependencies(): RagDependencies {

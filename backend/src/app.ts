@@ -8,9 +8,12 @@ import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { originCheck } from './middleware/origin-check.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
+import { createChatRouter } from './modules/chat/chat.routes.js';
+import type { AnswerFn } from './modules/chat/chat.service.js';
 import { createDocumentsRouter } from './modules/documents/documents.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
 import { ingestionQueue } from './services/ingestion.service.js';
+import { answerQuestion } from './services/rag.service.js';
 import { logger } from './utils/logger.js';
 
 export interface AppOptions {
@@ -18,6 +21,10 @@ export interface AppOptions {
   authRateLimitMax?: number;
   /** Overrides background processing of uploads (tests run it explicitly, or not at all). */
   startProcessing?: (versionId: string) => void;
+  /** Overrides the RAG pipeline (tests pass one built on fake AI services). */
+  answer?: AnswerFn;
+  /** Overrides CHAT_RATE_LIMIT_MAX. */
+  chatRateLimitMax?: number;
 }
 
 /** Builds the Express app without listening, so tests can drive it with supertest. */
@@ -68,6 +75,14 @@ export function createApp(options: AppOptions = {}): Express {
     '/api/documents',
     createDocumentsRouter({
       startProcessing: options.startProcessing ?? ((versionId) => ingestionQueue.enqueue(versionId)),
+    }),
+  );
+  app.use(
+    '/api/chat',
+    createChatRouter({
+      // Real AI clients are created on first use, not here.
+      answer: options.answer ?? ((input) => answerQuestion(input)),
+      rateLimitMax: options.chatRateLimitMax ?? env.CHAT_RATE_LIMIT_MAX,
     }),
   );
 
