@@ -9,7 +9,7 @@ loadDotenv({
   quiet: true,
 });
 
-const envSchema = z.object({
+export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   BACKEND_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   FRONTEND_ORIGIN: z.url().default('http://localhost:3000'),
@@ -45,12 +45,18 @@ const envSchema = z.object({
 
   /** Questions a user may ask per minute (each one calls the embedding and chat APIs). */
   CHAT_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
+  /** Uploads (new documents and new versions) a user may make per hour; each one costs embedding calls. */
+  UPLOAD_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(30),
   /** Earlier messages sent to the model as conversation context. */
   CHAT_HISTORY_MESSAGES: z.coerce.number().int().min(0).max(20).default(6),
   /** Longest time one answer may take, including retries. */
   CHAT_TIMEOUT_MS: z.coerce.number().int().min(1000).default(90_000),
 
-  JWT_SECRET: z.string().min(32, 'must be at least 32 characters'),
+  JWT_SECRET: z
+    .string()
+    .min(32, 'must be at least 32 characters')
+    // The .env.example placeholder is public, so a token signed with it could be forged by anyone.
+    .refine((value) => !value.startsWith('replace-with'), 'still has the .env.example placeholder; generate a random secret'),
   /** Session lifetime, e.g. "15m", "12h", "1d". Also the cookie's max age. */
   JWT_EXPIRES_IN: z
     .string()

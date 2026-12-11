@@ -129,3 +129,15 @@ Format:
 - Fix: `apiFetch` returns `undefined` for 204 responses.
 - Lesson: a helper written for the endpoints that exist encodes their shape; re-check it when an
   endpoint with a different shape is added.
+
+## 2026-12-11 — The example JWT secret passed the secret validation
+- What the AI did: in Phase 5 it required `JWT_SECRET` to be at least 32 characters, and put
+  `JWT_SECRET=replace-with-a-long-random-string` (34 characters) in `.env.example`.
+- Why it was wrong: the placeholder passed the check. Anyone who copied `.env.example` without
+  editing it would have run with a publicly known signing key, so anyone could forge a session
+  token for any user id.
+- How it was caught: the Phase 13 security audit compared each configuration check with the
+  values in `.env.example`.
+- Fix: the env schema rejects any `JWT_SECRET` that still starts with `replace-with`. Added tests
+  for the placeholder, a short secret, and a valid random one.
+- Lesson: a placeholder must fail the validation it is meant to be replaced for.

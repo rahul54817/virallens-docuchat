@@ -21,6 +21,8 @@ export interface AppOptions {
   authRateLimitMax?: number;
   /** Overrides background processing of uploads (tests run it explicitly, or not at all). */
   startProcessing?: (versionId: string) => void;
+  /** Overrides UPLOAD_RATE_LIMIT_MAX. */
+  uploadRateLimitMax?: number;
   /** Overrides the RAG pipeline (tests pass one built on fake AI services). */
   answer?: AnswerFn;
   /** Overrides CHAT_RATE_LIMIT_MAX. */
@@ -75,6 +77,7 @@ export function createApp(options: AppOptions = {}): Express {
     '/api/documents',
     createDocumentsRouter({
       startProcessing: options.startProcessing ?? ((versionId) => ingestionQueue.enqueue(versionId)),
+      uploadRateLimitMax: options.uploadRateLimitMax ?? env.UPLOAD_RATE_LIMIT_MAX,
     }),
   );
   app.use(

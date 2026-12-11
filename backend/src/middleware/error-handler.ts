@@ -1,5 +1,6 @@
 import type { ErrorRequestHandler, RequestHandler } from 'express';
 import { ZodError } from 'zod';
+import { Prisma } from '../generated/prisma/client.js';
 import type { ApiErrorBody } from '../types/api.js';
 import { AppError } from '../utils/app-error.js';
 
@@ -10,6 +11,19 @@ export const notFoundHandler: RequestHandler = (req, _res, next) => {
 /** Errors raised by express.json() carry a `type` and `status`. */
 function isBodyParserError(err: unknown): err is { type: string; status: number } {
   return typeof err === 'object' && err !== null && 'type' in err && 'status' in err;
+}
+
+/**
+ * Prisma codes meaning the database can't be reached right now (not a bug in the query):
+ * unreachable, connect timeout, operation timeout, connection closed, pool exhausted.
+ */
+const DATABASE_UNAVAILABLE_CODES = new Set(['P1001', 'P1002', 'P1008', 'P1017', 'P2024']);
+
+function isDatabaseUnavailable(err: unknown): boolean {
+  return (
+    (err instanceof Prisma.PrismaClientKnownRequestError && DATABASE_UNAVAILABLE_CODES.has(err.code)) ||
+    err instanceof Prisma.PrismaClientInitializationError
+  );
 }
 
 /**
@@ -34,6 +48,12 @@ export const errorHandler: ErrorRequestHandler = (err: unknown, req, res, _next)
       code: 'VALIDATION_ERROR',
       message: 'Invalid request',
       details: err.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })),
+    };
+  } else if (isDatabaseUnavailable(err)) {
+    status = 503;
+    body = {
+      code: 'SERVICE_UNAVAILABLE',
+      message: 'The service is temporarily unavailable. Please try again in a moment.',
     };
   } else if (isBodyParserError(err) && err.type === 'entity.parse.failed') {
     status = 400;
