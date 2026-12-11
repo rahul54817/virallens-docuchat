@@ -58,9 +58,24 @@ Product principles (from user research — every change must respect them):
 - Never disable a security check to make something work. Never commit secrets; use `.env` (git-ignored).
 
 ## Database conventions
-- Prisma schema in `backend/prisma/schema.prisma`; changes go through migrations, never `db push` in committed work.
+- Prisma **7.10** (stable; the npm `latest` tag is an 8.0 release candidate — don't use it). Prisma 7 has no
+  `url` in the schema: the connection comes from `backend/prisma.config.ts`, and the client uses the
+  `@prisma/adapter-pg` driver adapter. Import the client from `src/generated/prisma/client.js` (generated,
+  git-ignored; `npm run db:generate`, also run by build/typecheck/test).
+- Schema in `backend/prisma/schema.prisma`; changes go through `npm run db:migrate -w @docuchat/backend`,
+  never `db push`. The Docker backend runs `prisma migrate deploy` on start.
+- The init migration has **hand-written SQL** Prisma can't express: `CREATE EXTENSION vector` and `CHECK`
+  constraints. Prisma doesn't diff either, so new migrations won't drop them. Keep hand edits commented.
 - Table/column names are snake_case in the DB (`@@map` / `@map`), camelCase in TypeScript.
 - Foreign keys with explicit `onDelete`. Index every foreign key and every column used for filtering.
+- `document_chunks.owner_id` is denormalized for user-scoped vector search. Composite foreign keys make the
+  database reject a chunk whose owner differs from its document's owner, or whose version belongs to
+  another document. Keep those composite keys.
+- File details (storage key, size, hash) live on `DocumentVersion`: every version is its own file.
+- Citations are `MessageCitation` rows (not JSON) so deleting a document cascades to every excerpt taken from it.
+- No approximate vector index (HNSW/IVFFlat) yet: pgvector applies WHERE filters after an approximate scan,
+  so owner/active-version filters could silently return fewer than K results. Search is exact over the
+  user's chunks via the `owner_id` index. Revisit with HNSW + iterative scans at ~100k chunks per user.
 - Multi-step state changes (e.g. switching the active version) happen inside a transaction.
 
 ## RAG rules
@@ -70,7 +85,10 @@ Product principles (from user research — every change must respect them):
   The model may reference sources by their label; it must not be the origin of page numbers or ids.
 
 ## Testing expectations
-- Backend: Vitest + Supertest against a real Postgres (pgvector) test database.
+- Backend: Vitest + Supertest against a real Postgres (pgvector) test database: the configured database name
+  plus `_test` (e.g. `docuchat_test`), created and migrated automatically by `tests/setup/global-setup.ts`.
+  The setup refuses any database whose name doesn't end in `_test`, because tests truncate tables.
+  The database must be running: `docker compose up -d db`. Test files run serially (shared database).
 - Required coverage: auth, ownership/isolation, upload validation, versioning, deletion, retrieval filters,
   no-context refusal, citation correctness, prompt-injection handling.
 - OpenAI calls are mocked in tests via the service interfaces; never hit the real API in tests.

@@ -43,6 +43,19 @@ uploaded files.
 ```bash
 npm install
 docker compose up -d db                  # database only
+npm run db:deploy -w @docuchat/backend   # apply migrations
 npm run dev -w @docuchat/backend         # terminal 1 → http://localhost:4000
 npm run dev -w @docuchat/frontend        # terminal 2 → http://localhost:3000
 ```
+
+In Docker, the backend applies migrations itself on start.
+
+## Tests
+
+```bash
+docker compose up -d db
+npm test
+```
+
+Backend tests run against a separate `<database>_test` database that is created and migrated
+automatically. They never touch the development database.

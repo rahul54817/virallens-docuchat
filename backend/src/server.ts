@@ -1,5 +1,6 @@
 import { createApp } from './app.js';
 import { env } from './config/env.js';
+import { prisma } from './db/prisma.js';
 import { logger } from './utils/logger.js';
 
 const app = createApp();
@@ -11,11 +12,11 @@ const server = app.listen(env.BACKEND_PORT, () => {
 function shutdown(signal: string): void {
   logger.info({ signal }, 'Shutting down');
   server.close((err) => {
-    if (err) {
-      logger.error({ err }, 'Error during shutdown');
-      process.exit(1);
-    }
-    process.exit(0);
+    if (err) logger.error({ err }, 'Error during shutdown');
+    prisma
+      .$disconnect()
+      .catch((disconnectErr: unknown) => logger.error({ err: disconnectErr }, 'Error closing database'))
+      .finally(() => process.exit(err ? 1 : 0));
   });
   // Don't hang forever on open keep-alive connections.
   setTimeout(() => process.exit(1), 10_000).unref();

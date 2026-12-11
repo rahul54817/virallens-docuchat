@@ -1,0 +1,212 @@
+// Virallens DocuChat — database schema.
+//
+// Privacy model: every row that holds user content can be traced to its owner, and deleting a user
+// or a document cascades to everything derived from it (versions, chunks, embeddings, citations).
+// Vector columns are `Unsupported`, so chunks are written and searched with parameterized raw SQL.
+
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated/prisma"
+  moduleFormat           = "esm"
+  importFileExtension    = "js"
+  generatedFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Lifecycle of a document as a whole.
+enum DocumentStatus {
+  PROCESSING // first version is still being processed; nothing searchable yet
+  READY // has an active, fully processed version
+  FAILED // first version failed; nothing searchable
+  DELETING // deletion in progress; excluded from every query
+
+  @@map("document_status")
+}
+
+/// Lifecycle of one uploaded file (version) of a document.
+enum VersionStatus {
+  UPLOADED
+  PROCESSING
+  READY
+  FAILED
+  SUPERSEDED // replaced by a newer READY version; never searched
+
+  @@map("version_status")
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+
+  @@map("message_role")
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String   @db.VarChar(100)
+  /// Stored lower-cased; uniqueness is therefore case-insensitive.
+  email        String   @unique @db.VarChar(254)
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  documents     Document[]
+  chunks        DocumentChunk[]
+  conversations Conversation[]
+
+  @@map("users")
+}
+
+model Document {
+  id      String         @id @default(uuid()) @db.Uuid
+  ownerId String         @map("owner_id") @db.Uuid
+  /// Display name shown to the user (the original file name of the first upload).
+  name    String         @db.VarChar(255)
+  status  DocumentStatus @default(PROCESSING)
+
+  /// The only version whose chunks may be retrieved. Switched in a transaction once a new
+  /// version is fully processed. Null until the first version is READY.
+  activeVersionId String? @unique @map("active_version_id") @db.Uuid
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner         User              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  activeVersion DocumentVersion?  @relation("ActiveVersion", fields: [activeVersionId], references: [id], onDelete: SetNull)
+  versions      DocumentVersion[] @relation("DocumentVersions")
+  chunks        DocumentChunk[]
+  citations     MessageCitation[]
+
+  /// Target of the chunks' composite foreign key: a chunk's owner must be its document's owner.
+  @@unique([id, ownerId])
+  @@index([ownerId, status])
+  @@index([ownerId, createdAt])
+  @@map("documents")
+}
+
+/// One uploaded file. File details live here (not on Document) because every version is its own file.
+model DocumentVersion {
+  id            String        @id @default(uuid()) @db.Uuid
+  documentId    String        @map("document_id") @db.Uuid
+  versionNumber Int           @map("version_number")
+  status        VersionStatus @default(UPLOADED)
+
+  originalFilename String  @map("original_filename") @db.VarChar(255)
+  /// Generated file name inside STORAGE_DIR (a UUID). Never a user-supplied path; never sent to clients.
+  storageKey       String  @unique @map("storage_key") @db.VarChar(100)
+  mimeType         String  @map("mime_type") @db.VarChar(100)
+  sizeBytes        Int     @map("size_bytes")
+  /// SHA-256 of the file, used to detect duplicate uploads.
+  sha256           String  @db.Char(64)
+  pageCount        Int?    @map("page_count")
+  /// User-safe reason when status is FAILED (e.g. "This PDF has no extractable text").
+  errorMessage     String? @map("error_message")
+
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  processedAt DateTime? @map("processed_at") @db.Timestamptz(3)
+
+  document       Document          @relation("DocumentVersions", fields: [documentId], references: [id], onDelete: Cascade)
+  activeFor      Document?         @relation("ActiveVersion")
+  chunks         DocumentChunk[]
+  citations      MessageCitation[]
+
+  @@unique([documentId, versionNumber])
+  /// Target of composite foreign keys: a chunk/citation's version must belong to its document.
+  @@unique([id, documentId])
+  @@index([documentId, status])
+  @@index([sha256])
+  @@map("document_versions")
+}
+
+/// A retrievable piece of a document version, with its embedding.
+model DocumentChunk {
+  id         String @id @default(uuid()) @db.Uuid
+  /// Denormalized owner so vector search can filter by user in the same SQL statement.
+  ownerId    String @map("owner_id") @db.Uuid
+  documentId String @map("document_id") @db.Uuid
+  versionId  String @map("version_id") @db.Uuid
+  chunkIndex Int    @map("chunk_index")
+  /// First and last page the chunk's text comes from (1-based), used for citations.
+  pageStart  Int    @map("page_start")
+  pageEnd    Int    @map("page_end")
+  content    String
+  tokenCount Int    @map("token_count")
+  /// text-embedding-3-small → 1536 dimensions. Must match EMBEDDING_DIMENSIONS.
+  embedding  Unsupported("vector(1536)")
+  /// Extra extraction details (e.g. whether the chunk contains a table).
+  metadata   Json   @default("{}")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  owner     User              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  // Composite keys: the database rejects a chunk whose owner differs from its document's owner,
+  // or whose version belongs to another document.
+  document  Document          @relation(fields: [documentId, ownerId], references: [id, ownerId], onDelete: Cascade)
+  version   DocumentVersion   @relation(fields: [versionId, documentId], references: [id, documentId], onDelete: Cascade)
+  citations MessageCitation[]
+
+  /// Makes ingestion retries idempotent: a chunk can't be inserted twice for the same version.
+  @@unique([versionId, chunkIndex])
+  @@index([ownerId])
+  @@index([documentId])
+  @@map("document_chunks")
+}
+
+model Conversation {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  title     String   @db.VarChar(200)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  @@index([userId, updatedAt])
+  @@map("conversations")
+}
+
+model Message {
+  id             String      @id @default(uuid()) @db.Uuid
+  conversationId String      @map("conversation_id") @db.Uuid
+  role           MessageRole
+  content        String
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  conversation Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  citations    MessageCitation[]
+
+  @@index([conversationId, createdAt])
+  @@map("messages")
+}
+
+/// A source cited by an assistant message. Stored as rows (not JSON on Message) so that deleting a
+/// document removes every excerpt taken from it through the foreign-key cascade.
+model MessageCitation {
+  id         String  @id @default(uuid()) @db.Uuid
+  messageId  String  @map("message_id") @db.Uuid
+  /// The [n] label the answer uses for this source.
+  ordinal    Int
+  documentId String  @map("document_id") @db.Uuid
+  versionId  String  @map("version_id") @db.Uuid
+  /// Null once the chunk is gone (e.g. its version was superseded); the excerpt below remains.
+  chunkId    String? @map("chunk_id") @db.Uuid
+  pageStart  Int     @map("page_start")
+  pageEnd    Int     @map("page_end")
+  excerpt    String
+  /// Cosine similarity of the chunk to the question at answer time.
+  score      Float
+
+  message  Message         @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  document Document        @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  version  DocumentVersion @relation(fields: [versionId, documentId], references: [id, documentId], onDelete: Cascade)
+  chunk    DocumentChunk?  @relation(fields: [chunkId], references: [id], onDelete: SetNull)
+
+  @@unique([messageId, ordinal])
+  @@index([documentId])
+  @@index([versionId])
+  @@index([chunkId])
+  @@map("message_citations")
+}

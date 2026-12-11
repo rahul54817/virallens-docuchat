@@ -35,3 +35,16 @@ Format:
 - How it was caught: `npm run lint` crashed with `Cannot read properties of undefined (reading 'Intrinsic')`
   inside `ts-api-utils`; `npm explain typescript@7.0.2` showed where it came from.
 - Fix: pin `typescript@~5.9.3` as a root devDependency so the whole monorepo resolves one supported version.
+
+## 2026-12-10 — Denormalized owner_id with nothing keeping it honest
+- What the AI did: added `owner_id` to `document_chunks` so vector search could filter by user in one
+  SQL statement, backed only by a plain foreign key to `users`.
+- Why it was wrong: nothing tied a chunk's `owner_id` to its document's owner. A bug in ingestion could
+  write a chunk under user B for user A's document. User B's searches would then return A's private
+  text, which is exactly the leak the denormalized column was meant to make impossible to get wrong.
+  Likewise a chunk could point at a version belonging to a different document.
+- How it was caught: reviewing the generated `migration.sql` line by line before applying it, and asking
+  "what stops this column from disagreeing with the row it was copied from?"
+- Fix: composite foreign keys `(document_id, owner_id) → documents(id, owner_id)` and
+  `(version_id, document_id) → document_versions(id, document_id)`. Tests insert a mismatched chunk and
+  assert the database rejects it by constraint name.

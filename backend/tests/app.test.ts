@@ -1,16 +1,30 @@
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
+import { prisma } from '../src/db/prisma.js';
 
 const app = createApp();
 
+afterAll(() => prisma.$disconnect());
+
 describe('app foundation', () => {
-  it('GET /api/health returns ok', async () => {
+  it('GET /api/health returns ok when the database is reachable', async () => {
     const res = await request(app).get('/api/health');
 
     expect(res.status).toBe(200);
-    expect(res.body.data.status).toBe('ok');
+    expect(res.body.data).toMatchObject({ status: 'ok', database: 'up' });
     expect(typeof res.body.data.uptimeSeconds).toBe('number');
+  });
+
+  it('GET /api/health returns 503 when the database is down', async () => {
+    const spy = vi.spyOn(prisma, '$queryRaw').mockRejectedValueOnce(new Error('connection refused'));
+
+    const res = await request(app).get('/api/health');
+
+    expect(res.status).toBe(503);
+    expect(res.body.data).toMatchObject({ status: 'degraded', database: 'down' });
+    expect(JSON.stringify(res.body)).not.toContain('connection refused');
+    spy.mockRestore();
   });
 
   it('returns a JSON 404 with a request id for unknown routes', async () => {

@@ -9,6 +9,9 @@ out/
 *.tsbuildinfo
 next-env.d.ts
 
+# Generated Prisma client (rebuilt by `npm run db:generate`, build, typecheck and test)
+backend/src/generated/
+
 # Environment / secrets — only .env.example is committed
 .env
 .env.*
